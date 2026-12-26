@@ -258,3 +258,4 @@ public class MainActivity extends Activity {
         body.addView(button("Mulai Transaksi Kasir",
             this::showCashier, false));
     }
+}

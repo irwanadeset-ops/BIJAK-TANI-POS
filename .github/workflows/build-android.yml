@@ -18,6 +18,39 @@ jobs:
           unzip -q BIJAK_TANI_POS_Source.zip -d /tmp/bijak
           cp -R /tmp/bijak/BIJAK_TANI_POS/. .
 
+      
+      - name: Fix CSV export Java syntax
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          files = list(Path(".").rglob("MainActivity.java"))
+          if not files:
+              raise SystemExit("MainActivity.java tidak ditemukan")
+
+          fixed = False
+          for p in files:
+              lines = p.read_text().splitlines()
+              for i, line in enumerate(lines):
+                  if "while(c.moveToNext())csv.append(c.getLong(0))" in line:
+                      lines[i:i+1] = [
+                          '            while (c.moveToNext()) {',
+                          '                csv.append(c.getLong(0)).append(",\\"")',
+                          '                    .append(c.getString(1)).append("\\",")',
+                          '                    .append(c.getString(2)).append(",")',
+                          '                    .append(c.getDouble(3)).append("\\n");',
+                          '            }'
+                      ]
+                      fixed = True
+              if fixed:
+                  p.write_text("\n".join(lines) + "\n")
+
+          if not fixed:
+              raise SystemExit("Baris CSV yang bermasalah tidak ditemukan")
+
+          print("Perbaikan CSV berhasil diterapkan")
+          PY
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:

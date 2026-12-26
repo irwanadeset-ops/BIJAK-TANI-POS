@@ -9,73 +9,10 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-    
-
-      
-      - name: Fix CSV export Java syntax
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-
-          files = list(Path(".").rglob("MainActivity.java"))
-          if not files:
-              raise SystemExit("MainActivity.java tidak ditemukan")
-
-          fixed = False
-          for p in files:
-              lines = p.read_text().splitlines()
-              for i, line in enumerate(lines):
-                  if "while(c.moveToNext())csv.append(c.getLong(0))" in line:
-                      lines[i:i+1] = [
-                          '            while (c.moveToNext()) {',
-                          '                csv.append(c.getLong(0)).append(",\\"")',
-                          '                    .append(c.getString(1)).append("\\",")',
-                          '                    .append(c.getString(2)).append(",")',
-                          '                    .append(c.getDouble(3)).append("\\n");',
-                          '            }'
-                      ]
-                      fixed = True
-              if fixed:
-                  p.write_text("\n".join(lines) + "\n")
-
-          if not fixed:
-              raise SystemExit("Baris CSV yang bermasalah tidak ditemukan")
-
-          print("Perbaikan CSV berhasil diterapkan")
-          PY
-
-      
-      - name: Fix payment lambda variable
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-
-          p = Path("app/src/main/java/id/co/bijaktani/MainActivity.java")
-          s = p.read_text()
-
-          old = "double total=0;for(DBHelper.CartLine l:cart)total+=l.qty*l.price;"
-          new = old + "\n        final double paymentTotal=total;"
-
-          if "final double paymentTotal=total;" not in s:
-              if old not in s:
-                  raise SystemExit("Baris total pembayaran tidak ditemukan")
-              s = s.replace(old, new, 1)
-
-          old_check = "if(cash<total-discount)"
-          new_check = "if(cash<paymentTotal-discount)"
-
-          if old_check in s:
-              s = s.replace(old_check, new_check, 1)
-          elif new_check not in s:
-              raise SystemExit("Pemeriksaan pembayaran tidak ditemukan")
-
-          p.write_text(s)
-          print("Perbaikan pembayaran berhasil")
-          PY
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -85,11 +22,10 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
-        with:
-          packages: platform-tools
 
-      - name: Install SDK
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Install Android SDK
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4

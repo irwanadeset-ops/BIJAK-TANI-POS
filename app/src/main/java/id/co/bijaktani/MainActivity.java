@@ -612,6 +612,7 @@ public class MainActivity extends Activity {
         for (DBHelper.CartLine item : cart) {
             subtotal += item.qty * item.price;
         }
+        final double finalSubtotal = subtotal;
 
         LinearLayout form = column();
         form.setPadding(dp(10), dp(5), dp(10), dp(5));
@@ -653,7 +654,7 @@ public class MainActivity extends Activity {
                         );
 
                         double change = paid -
-                            (subtotal - disc);
+                            (finalSubtotal - disc);
 
                         cart.clear();
 

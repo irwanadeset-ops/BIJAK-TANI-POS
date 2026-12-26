@@ -10,6 +10,11 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.view.*;
 import android.widget.*;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintManager;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.text.InputType;
 
 import java.text.NumberFormat;
@@ -21,6 +26,7 @@ public class MainActivity extends Activity {
     DBHelper db;
     LinearLayout root, body;
     LinearLayout currentStatRow;
+    WebView printWebView;
 
     String customerType = "Umum";
     ArrayList<DBHelper.CartLine> cart = new ArrayList<>();
@@ -658,7 +664,7 @@ public class MainActivity extends Activity {
                     );
 
                     try {
-                        db.checkout(
+                        long saleId = db.checkout(
                             customerType, cart, disc, paid
                         );
 
@@ -672,7 +678,12 @@ public class MainActivity extends Activity {
                             .setMessage(
                                 "Kembalian: " + money(change)
                             )
-                            .setPositiveButton("OK",
+                            .setPositiveButton("Cetak Nota",
+                                (d, w) -> {
+                                    showHome();
+                                    printReceipt(saleId);
+                                })
+                            .setNegativeButton("Selesai",
                                 (d, w) -> showHome())
                             .show();
 
@@ -681,6 +692,111 @@ public class MainActivity extends Activity {
                     }
                 })
             .show();
+    }
+
+    void printReceipt(long saleId) {
+        Cursor sale = db.sale(saleId);
+
+        if (!sale.moveToFirst()) {
+            sale.close();
+            toast("Data transaksi tidak ditemukan");
+            return;
+        }
+
+        String date = sale.getString(1);
+        String customer = sale.getString(2);
+        double subtotal = sale.getDouble(3);
+        double discount = sale.getDouble(4);
+        double total = sale.getDouble(5);
+        double cash = sale.getDouble(6);
+        double change = sale.getDouble(7);
+        sale.close();
+
+        StringBuilder html = new StringBuilder();
+        html.append("<!doctype html><html><head><meta charset=\"utf-8\">")
+            .append("<style>")
+            .append("@page{margin:3mm}")
+            .append("body{font-family:monospace;font-size:12px;width:74mm}")
+            .append("h2,p{text-align:center;margin:4px 0}")
+            .append("table{width:100%;border-collapse:collapse}")
+            .append("td{padding:3px 0;vertical-align:top}")
+            .append(".right{text-align:right}")
+            .append(".line{border-top:1px dashed #000}")
+            .append("</style></head><body>")
+            .append("<h2>BIJAK TANI</h2>")
+            .append("<p>NOTA PENJUALAN</p>")
+            .append("<p>#").append(saleId).append("</p>")
+            .append("<p>").append(htmlEscape(date)).append("</p>")
+            .append("<p>Pelanggan: ").append(htmlEscape(customer))
+            .append("</p><table>");
+
+        Cursor items = db.saleItems(saleId);
+        if (items.moveToFirst()) {
+            do {
+                html.append("<tr><td colspan=\"2\">")
+                    .append(htmlEscape(items.getString(0)))
+                    .append("</td></tr><tr><td>")
+                    .append(items.getDouble(1)).append(" x ")
+                    .append(money(items.getDouble(2)))
+                    .append("</td><td class=\"right\">")
+                    .append(money(items.getDouble(3)))
+                    .append("</td></tr>");
+            } while (items.moveToNext());
+        }
+        items.close();
+
+        html.append("<tr class=\"line\"><td>Subtotal</td><td class=\"right\">")
+            .append(money(subtotal))
+            .append("</td></tr><tr><td>Diskon</td><td class=\"right\">")
+            .append(money(discount))
+            .append("</td></tr><tr><td><b>Total</b></td><td class=\"right\"><b>")
+            .append(money(total))
+            .append("</b></td></tr><tr><td>Tunai</td><td class=\"right\">")
+            .append(money(cash))
+            .append("</td></tr><tr><td>Kembalian</td><td class=\"right\">")
+            .append(money(change))
+            .append("</td></tr></table><p>Terima kasih</p></body></html>");
+
+        PrintManager printManager =
+            (PrintManager) getSystemService(PRINT_SERVICE);
+        if (printManager == null) {
+            toast("Layanan cetak tidak tersedia");
+            return;
+        }
+
+        String jobName = "Nota BIJAK TANI #" + saleId;
+        printWebView = new WebView(this);
+        printWebView.setWebViewClient(new WebViewClient() {
+            private boolean printStarted;
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                if (printStarted) return;
+                printStarted = true;
+                PrintDocumentAdapter adapter =
+                    view.createPrintDocumentAdapter(jobName);
+                printManager.print(
+                    jobName,
+                    adapter,
+                    new PrintAttributes.Builder()
+                        .setMediaSize(
+                            PrintAttributes.MediaSize.UNKNOWN_PORTRAIT)
+                        .build()
+                );
+            }
+        });
+        printWebView.loadDataWithBaseURL(
+            null, html.toString(), "text/HTML", "UTF-8", null
+        );
+    }
+
+    String htmlEscape(String value) {
+        return value == null ? "" : value
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace("\"", "&quot;")
+            .replace("'", "&#39;");
     }
 
     // ================= PRODUK =================
@@ -874,21 +990,12 @@ public class MainActivity extends Activity {
 
         base("Laporan Penjualan", "Laporan");
 
-        Cursor today = db.report();
-
-        int count = 0;
-        double omzet = 0;
-
-        if (today.moveToFirst()) {
-            count = today.getInt(0);
-            omzet = today.getDouble(1);
-        }
-
-        today.close();
-
-        panel("Ringkasan Hari Ini",
-            "Jumlah transaksi: " + count +
-            "\nTotal omzet: " + money(omzet)
+        addReportPeriod("daily", "Laporan Harian (Hari Ini)");
+        addReportPeriod("monthly", "Laporan Bulanan (Bulan Ini)");
+        addReportPeriod("yearly", "Laporan Tahunan (Tahun Ini)");
+        panel("Perhitungan Laba",
+            "Laba kotor = total penjualan setelah diskon dikurangi " +
+            "modal barang. Belum termasuk biaya operasional."
         );
 
         body.addView(
@@ -902,30 +1009,54 @@ public class MainActivity extends Activity {
             db.getReadableDatabase();
 
         Cursor sales = database.rawQuery(
-            "SELECT id, created_at, customer_type, " +
-            "subtotal, discount, total " +
-            "FROM sales ORDER BY id DESC LIMIT 50",
+            "SELECT s.id, s.created_at, s.customer_type, " +
+            "s.subtotal, s.discount, s.total, " +
+            "(s.total-COALESCE((" +
+            "SELECT SUM(i.cost*i.qty) FROM sale_items i " +
+            "WHERE i.sale_id=s.id),0)) " +
+            "FROM sales s ORDER BY s.id DESC LIMIT 50",
             null
         );
 
         if (sales.moveToFirst()) {
 
             do {
-                int id = sales.getInt(0);
+                long id = sales.getLong(0);
                 String date = sales.getString(1);
                 String type = sales.getString(2);
                 double subtotal = sales.getDouble(3);
                 double discount = sales.getDouble(4);
                 double total = sales.getDouble(5);
+                double profit = sales.getDouble(6);
 
-                panel(
-                    "Transaksi #" + id,
-                    "Tanggal: " + date +
-                    "\nPelanggan: " + type +
-                    "\nSubtotal: " + money(subtotal) +
-                    "\nDiskon: " + money(discount) +
-                    "\nTotal: " + money(total)
+                LinearLayout transaction = column();
+                transaction.setPadding(
+                    dp(14), dp(12), dp(14), dp(12)
                 );
+                transaction.setBackground(shape(WHITE, 14));
+                transaction.setElevation(dp(2));
+                transaction.addView(
+                    text("Transaksi #" + id, 15, true, GREEN)
+                );
+                transaction.addView(
+                    text("Tanggal: " + date +
+                        "\nPelanggan: " + type +
+                        "\nSubtotal: " + money(subtotal) +
+                        "\nDiskon: " + money(discount) +
+                        "\nTotal: " + money(total) +
+                        "\nLaba kotor: " + money(profit),
+                        12, false, DARK)
+                );
+                space(transaction, 8);
+                transaction.addView(
+                    button("Cetak Nota",
+                        () -> printReceipt(id), false)
+                );
+
+                LinearLayout.LayoutParams transactionParams =
+                    params(-1, -2);
+                transactionParams.setMargins(0, 0, 0, dp(10));
+                body.addView(transaction, transactionParams);
 
             } while (sales.moveToNext());
 
@@ -935,6 +1066,27 @@ public class MainActivity extends Activity {
         }
 
         sales.close();
+    }
+
+    void addReportPeriod(String period, String title) {
+        Cursor report = db.salesReport(period);
+
+        int count = 0;
+        double omzet = 0;
+        double profit = 0;
+
+        if (report.moveToFirst()) {
+            count = report.getInt(0);
+            omzet = report.getDouble(1);
+            profit = report.getDouble(2);
+        }
+        report.close();
+
+        panel(title,
+            "Jumlah transaksi: " + count +
+            "\nOmzet: " + money(omzet) +
+            "\nLaba kotor: " + money(profit)
+        );
     }
 
     void toast(String message) {

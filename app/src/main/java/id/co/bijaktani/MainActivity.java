@@ -159,7 +159,7 @@ public class MainActivity extends Activity {
     void base(String title, String active) {
 
         root = column();
-        root.setBackgroundColor(DARK_GREEN);
+        root.setBackgroundColor(LIGHT);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             view.setPadding(
                 view.getPaddingLeft(),
@@ -192,6 +192,7 @@ public class MainActivity extends Activity {
         titleBox.setPadding(
             dp(18), dp(15), dp(18), dp(8)
         );
+        titleBox.setBackgroundColor(WHITE);
 
         titleBox.addView(
             text(title, 20, true, DARK)
@@ -200,11 +201,13 @@ public class MainActivity extends Activity {
         root.addView(titleBox);
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(LIGHT);
 
         body = column();
         body.setPadding(
             dp(16), dp(5), dp(16), dp(22)
         );
+        body.setBackgroundColor(LIGHT);
 
         scroll.addView(body);
 
@@ -341,31 +344,52 @@ public class MainActivity extends Activity {
 
         space(body, 5);
 
-        LinearLayout welcome = column();
-        welcome.setPadding(
+        FrameLayout welcome = new FrameLayout(this);
+        welcome.setBackground(shape(GREEN, 18));
+        welcome.setClipToOutline(true);
+
+        ImageView landscape = new ImageView(this);
+        landscape.setImageResource(R.drawable.field_mountains);
+        landscape.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        welcome.addView(
+            landscape, new FrameLayout.LayoutParams(-1, -1)
+        );
+
+        View shade = new View(this);
+        shade.setBackground(shape(Color.argb(120, 7, 43, 27), 18));
+        welcome.addView(
+            shade, new FrameLayout.LayoutParams(-1, -1)
+        );
+
+        LinearLayout welcomeText = column();
+        welcomeText.setPadding(
             dp(18), dp(18), dp(18), dp(18)
         );
-        welcome.setBackground(shape(GREEN, 18));
 
-        welcome.addView(
+        welcomeText.addView(
             text("Selamat datang di", 13, false,
                 Color.rgb(220, 241, 225))
         );
 
-        space(welcome, 4);
+        space(welcomeText, 4);
 
-        welcome.addView(
+        welcomeText.addView(
             text("BIJAK TANI POS", 22, true, WHITE)
         );
 
-        space(welcome, 5);
+        space(welcomeText, 5);
 
-        welcome.addView(
+        welcomeText.addView(
             text("Kelola penjualan toko pertanian dengan mudah.",
                 12, false, WHITE)
         );
 
+        FrameLayout.LayoutParams welcomeTextParams =
+            new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+        welcome.addView(welcomeText, welcomeTextParams);
+
         LinearLayout.LayoutParams wp = params(-1, -2);
+        wp.height = dp(190);
         wp.setMargins(0, 0, 0, dp(14));
 
         body.addView(welcome, wp);

@@ -51,6 +51,35 @@ jobs:
           print("Perbaikan CSV berhasil diterapkan")
           PY
 
+      
+      - name: Fix payment lambda variable
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("app/src/main/java/id/co/bijaktani/MainActivity.java")
+          s = p.read_text()
+
+          old = "double total=0;for(DBHelper.CartLine l:cart)total+=l.qty*l.price;"
+          new = old + "\n        final double paymentTotal=total;"
+
+          if "final double paymentTotal=total;" not in s:
+              if old not in s:
+                  raise SystemExit("Baris total pembayaran tidak ditemukan")
+              s = s.replace(old, new, 1)
+
+          old_check = "if(cash<total-discount)"
+          new_check = "if(cash<paymentTotal-discount)"
+
+          if old_check in s:
+              s = s.replace(old_check, new_check, 1)
+          elif new_check not in s:
+              raise SystemExit("Pemeriksaan pembayaran tidak ditemukan")
+
+          p.write_text(s)
+          print("Perbaikan pembayaran berhasil")
+          PY
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:

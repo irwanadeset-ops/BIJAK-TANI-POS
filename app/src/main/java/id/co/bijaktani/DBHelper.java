@@ -183,7 +183,7 @@ public class DBHelper extends SQLiteOpenHelper {
         db.insert("sync_queue", null, q);
     }
 
-    public void checkout(String customerType,
+    public long checkout(String customerType,
                          ArrayList<CartLine> cart,
                          double discount, double cash) {
 
@@ -263,10 +263,26 @@ public class DBHelper extends SQLiteOpenHelper {
             db.insert("sync_queue", null, queue);
 
             db.setTransactionSuccessful();
+            return saleId;
 
         } finally {
             db.endTransaction();
         }
+    }
+
+    public Cursor sale(long saleId) {
+        return getReadableDatabase().rawQuery(
+                "SELECT id, created_at, customer_type, subtotal, " +
+                "discount, total, cash, change_amount " +
+                "FROM sales WHERE id=?",
+                new String[]{String.valueOf(saleId)});
+    }
+
+    public Cursor saleItems(long saleId) {
+        return getReadableDatabase().rawQuery(
+                "SELECT product_name, qty, price, subtotal " +
+                "FROM sale_items WHERE sale_id=? ORDER BY id ASC",
+                new String[]{String.valueOf(saleId)});
     }
 
     public Cursor report() {
@@ -274,6 +290,37 @@ public class DBHelper extends SQLiteOpenHelper {
                 "SELECT COUNT(*), COALESCE(SUM(total),0) " +
                 "FROM sales " +
                 "WHERE date(created_at)=date('now','localtime')",
+                null);
+    }
+
+    public Cursor salesReport(String period) {
+        String dateFilter;
+        switch (period) {
+            case "daily":
+                dateFilter = "date(s.created_at)=date('now','localtime')";
+                break;
+            case "monthly":
+                dateFilter = "strftime('%Y-%m',s.created_at)=" +
+                        "strftime('%Y-%m','now','localtime')";
+                break;
+            case "yearly":
+                dateFilter = "strftime('%Y',s.created_at)=" +
+                        "strftime('%Y','now','localtime')";
+                break;
+            default:
+                throw new IllegalArgumentException(
+                        "Periode laporan tidak valid: " + period);
+        }
+
+        return getReadableDatabase().rawQuery(
+                "SELECT COUNT(s.id), COALESCE(SUM(s.total),0), " +
+                "COALESCE(SUM(s.total-COALESCE(costs.total_cost,0)),0) " +
+                "FROM sales s " +
+                "LEFT JOIN (" +
+                "SELECT sale_id, SUM(cost*qty) AS total_cost " +
+                "FROM sale_items GROUP BY sale_id" +
+                ") costs ON costs.sale_id=s.id " +
+                "WHERE " + dateFilter,
                 null);
     }
 

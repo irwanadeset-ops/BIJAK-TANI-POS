@@ -153,7 +153,16 @@ public class MainActivity extends Activity {
     void base(String title, String active) {
 
         root = column();
-        root.setBackgroundColor(LIGHT);
+        root.setBackgroundColor(DARK_GREEN);
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
+            view.setPadding(
+                view.getPaddingLeft(),
+                insets.getSystemWindowInsetTop(),
+                view.getPaddingRight(),
+                insets.getSystemWindowInsetBottom()
+            );
+            return insets;
+        });
         setContentView(root);
 
         LinearLayout header = column();

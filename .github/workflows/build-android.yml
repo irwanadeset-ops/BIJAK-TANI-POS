@@ -13,10 +13,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Extract project ZIP
-        run: |
-          unzip -q BIJAK_TANI_POS_Source.zip -d /tmp/bijak
-          cp -R /tmp/bijak/BIJAK_TANI_POS/. .
+    
 
       
       - name: Fix CSV export Java syntax
